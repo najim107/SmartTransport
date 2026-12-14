@@ -1,0 +1,687 @@
+
+import java.awt.*;
+import java.util.ArrayList;
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+
+// ==================== CUSTOM EXCEPTIONS ====================
+
+// 1. Thrown when a bus has 0 available seats
+class SeatNotAvailableException extends Exception {
+    public SeatNotAvailableException(String message) {
+        super(message);
+    }
+}
+
+// 2. Thrown when a Student tries to book a Faculty Bus (or vice versa)
+class UnauthorizedBusAccessException extends Exception {
+    public UnauthorizedBusAccessException(String message) {
+        super(message);
+    }
+}
+
+// 3. Thrown when the same user tries to book the same bus twice
+class DuplicateBookingException extends Exception {
+    public DuplicateBookingException(String message) {
+        super(message);
+    }
+}
+
+// ==================== CORE OOP CLASSES ====================
+
+// 1. Interface (Abstraction)
+interface Reservable {
+    boolean reserveSeat();
+    void releaseSeat();
+}
+
+// 2. Abstract Class: Transport (Abstraction & Encapsulation)
+abstract class Transport implements Reservable {
+    private String busId, startPoint, destination, departureTime;
+    private int totalSeats, availableSeats;
+
+    public Transport(String busId, String startPoint, String destination, String departureTime, int totalSeats) {
+        this.busId = busId;
+        this.startPoint = startPoint;
+        this.destination = destination;
+        this.departureTime = departureTime;
+        this.totalSeats = totalSeats;
+        this.availableSeats = totalSeats;
+    }
+
+    public String getBusId() { return busId; }
+    public String getStartPoint() { return startPoint; }
+    public String getDestination() { return destination; }
+    public String getRouteName() { return startPoint + " -> " + destination; }
+    public String getDepartureTime() { return departureTime; }
+    public int getTotalSeats() { return totalSeats; }
+    public int getAvailableSeats() { return availableSeats; }
+
+    @Override
+    public boolean reserveSeat() {
+        if (availableSeats > 0) {
+            availableSeats--;
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void releaseSeat() {
+        if (availableSeats < totalSeats) {
+            availableSeats++;
+        }
+    }
+
+    public void displayBusStatus() {
+        String seatInfo = (availableSeats == 0)
+                ? "Available Seats: 0/" + totalSeats + " [FULL - No Seats Available]"
+                : "Available Seats: " + availableSeats + "/" + totalSeats;
+
+        System.out.println("[" + getTransportType() + "] Bus No: " + busId +
+                " | From: " + startPoint +
+                " -> To: " + destination +
+                " | Time: " + departureTime +
+                " | " + seatInfo);
+    }
+
+    public abstract String getTransportType();
+}
+
+// 3. Subclass: StudentBus (Inheritance & Polymorphism)
+class StudentBus extends Transport {
+    public StudentBus(String busId, String startPoint, String destination, String departureTime, int totalSeats) {
+        super(busId, startPoint, destination, departureTime, totalSeats);
+    }
+
+    @Override
+    public String getTransportType() {
+        return "Student Bus";
+    }
+}
+
+// 4. Subclass: FacultyBus (Inheritance & Polymorphism)
+class FacultyBus extends Transport {
+    public FacultyBus(String busId, String startPoint, String destination, String departureTime, int totalSeats) {
+        super(busId, startPoint, destination, departureTime, totalSeats);
+    }
+
+    @Override
+    public String getTransportType() {
+        return "Faculty Bus";
+    }
+}
+
+// 5. Abstract Class: User (Abstraction & Encapsulation)
+abstract class User {
+    private String userId, name, department;
+
+    public User(String userId, String name, String department) {
+        this.userId = userId;
+        this.name = name;
+        this.department = department;
+    }
+
+    public String getUserId() { return userId; }
+    public String getName() { return name; }
+    public String getDepartment() { return department; }
+
+    public abstract void displayProfile();
+}
+
+// 6. Subclass: Student (Inheritance & Polymorphism)
+class Student extends User {
+    private String batch;
+
+    public Student(String userId, String name, String department, String batch) {
+        super(userId, name, department);
+        this.batch = batch;
+    }
+
+    public String getBatch() { return batch; }
+
+    @Override
+    public void displayProfile() {
+        System.out.println("[Student] Name: " + getName() +
+                " | ID: " + getUserId() +
+                " | Dept: " + getDepartment() +
+                " | Batch: " + batch);
+    }
+}
+
+// 7. Subclass: Faculty (Inheritance & Polymorphism)
+class Faculty extends User {
+    private String designation;
+
+    public Faculty(String userId, String name, String department, String designation) {
+        super(userId, name, department);
+        this.designation = designation;
+    }
+
+    public String getDesignation() { return designation; }
+
+    @Override
+    public void displayProfile() {
+        System.out.println("[Faculty] Name: " + getName() +
+                " | ID: " + getUserId() +
+                " | Dept: " + getDepartment() +
+                " | Designation: " + designation);
+    }
+}
+
+// 8. Association & Custom Exception Handling Class: Booking
+class Booking {
+    private String bookingId;
+    private User user;
+    private Transport transport;
+    private boolean isConfirmed;
+
+    public Booking(String bookingId, User user, Transport transport) {
+        this.bookingId = bookingId;
+        this.user = user;
+        this.transport = transport;
+        this.isConfirmed = false;
+    }
+
+    public String getBookingId() { return bookingId; }
+    public User getUser() { return user; }
+    public Transport getTransport() { return transport; }
+    public boolean isConfirmed() { return isConfirmed; }
+
+    public void confirmBooking() throws UnauthorizedBusAccessException, SeatNotAvailableException {
+        // Check 1: Role-based bus validation
+        if (user instanceof Student && transport instanceof FacultyBus) {
+            throw new UnauthorizedBusAccessException("Students are not allowed to book a Faculty Bus (" + transport.getBusId() + ").");
+        }
+        if (user instanceof Faculty && transport instanceof StudentBus) {
+            throw new UnauthorizedBusAccessException("Faculty members cannot book a Student Bus (" + transport.getBusId() + ").");
+        }
+
+        // Check 2: Seat availability validation
+        if (transport.reserveSeat()) {
+            isConfirmed = true;
+            System.out.println("Booking Confirmed! Ticket ID: " + bookingId + " | " + user.getName() +
+                    " reserved a seat on Bus " + transport.getBusId() +
+                    " (" + transport.getRouteName() + " at " + transport.getDepartureTime() + ").");
+        } else {
+            throw new SeatNotAvailableException("Available seats: 0 on Bus " + transport.getBusId() + "! Please select another bus.");
+        }
+    }
+
+    public void cancelBooking() {
+        if (isConfirmed) {
+            transport.releaseSeat();
+            isConfirmed = false;
+            System.out.println("Booking Cancelled! Seat released for " + user.getName() +
+                    " from Bus " + transport.getBusId() + ".");
+        }
+    }
+
+    public void displayBookingInfo() {
+        System.out.println("Ticket ID: " + bookingId + " | Passenger: " + user.getName() + " (" + user.getUserId() + ")" +
+                " -> Bus: " + transport.getBusId() + " [" + transport.getTransportType() + "]" +
+                " | Route: " + transport.getRouteName() + " | Time: " + transport.getDepartureTime());
+    }
+
+    // Formatted digital ticket view for individual user
+    public void printTicket() {
+        System.out.println("-------------------------------------------------");
+        System.out.println("  TICKET ID : " + bookingId + "  [STATUS: CONFIRMED]");
+        System.out.println("  Passenger : " + user.getName() + " (" + user.getUserId() + ")");
+        System.out.println("  Bus Info  : " + transport.getBusId() + " (" + transport.getTransportType() + ")");
+        System.out.println("  Route     : " + transport.getRouteName());
+        System.out.println("  Departure : " + transport.getDepartureTime());
+        System.out.println("-------------------------------------------------");
+    }
+}
+
+// ==================== MAIN GUI CLASS ====================
+public class UniversitySmartTransport extends JFrame {
+    private static final ArrayList<Transport> buses = new ArrayList<>();
+    private static final ArrayList<User> users = new ArrayList<>();
+    private static final ArrayList<Booking> bookings = new ArrayList<>();
+    private static int bookingCounter = 101;
+
+    // Admin Security Password
+    private static final String ADMIN_PASSWORD = "diu2026";
+
+    private final CardLayout cards = new CardLayout();
+    private final JPanel root = new JPanel(cards);
+
+    // Tables
+    private final DefaultTableModel adminBusModel = model("Bus ID", "Type", "From", "To", "Time", "Seats");
+    private final DefaultTableModel userBusModel = model("Bus ID", "Type", "From", "To", "Time", "Seats");
+    private final DefaultTableModel userModel = model("ID", "Name", "Dept", "Role", "Batch / Designation");
+    private final DefaultTableModel bookingModel = model("Ticket", "Passenger", "User ID", "Bus", "Route", "Time");
+    private final DefaultTableModel searchModel = model("Bus ID", "Time", "Seats");
+    private final DefaultTableModel ticketModel = model("Ticket", "Bus", "Route", "Time");
+    private final JLabel summary = new JLabel();
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+            } catch (Exception ignored) { }
+            new UniversitySmartTransport().setVisible(true);
+        });
+    }
+
+    public UniversitySmartTransport() {
+        super("University Smart Transport System");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(820, 560);
+        setLocationRelativeTo(null);
+
+        root.add(homePanel(), "home");
+        root.add(screen("Admin Panel", adminPanel()), "admin");
+        root.add(screen("User Panel (Student / Faculty)", userPanel()), "user");
+        add(root);
+    }
+
+    private JPanel homePanel() {
+        JPanel p = new JPanel(new GridBagLayout());
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridx = 0;
+        c.insets = new Insets(8, 8, 8, 8);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.ipadx = 60;
+        c.ipady = 12;
+
+        JLabel title = new JLabel("UNIVERSITY SMART TRANSPORT SYSTEM", SwingConstants.CENTER);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        p.add(title, c);
+        p.add(button("Admin Panel", this::verifyAdminAccess), c);
+        p.add(button("User Panel", () -> { refresh(); cards.show(root, "user"); }), c);
+        p.add(button("Exit", () -> System.exit(0)), c);
+        return p;
+    }
+
+    private JPanel screen(String heading, JComponent body) {
+        JPanel p = new JPanel(new BorderLayout(8, 8));
+        p.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel top = new JPanel(new BorderLayout());
+        JLabel l = new JLabel(heading);
+        l.setFont(l.getFont().deriveFont(Font.BOLD, 18f));
+        top.add(l, BorderLayout.WEST);
+        top.add(button("Back to Main Menu", () -> cards.show(root, "home")), BorderLayout.EAST);
+        p.add(top, BorderLayout.NORTH);
+        p.add(body, BorderLayout.CENTER);
+        return p;
+    }
+
+    // ==================== ADMIN AUTHENTICATION & PANEL ====================
+    private void verifyAdminAccess() {
+        JPasswordField field = new JPasswordField();
+        int ok = JOptionPane.showConfirmDialog(this, field, "Enter Admin Password",
+                JOptionPane.OK_CANCEL_OPTION);
+        if (ok != JOptionPane.OK_OPTION) return;
+
+        if (new String(field.getPassword()).trim().equals(ADMIN_PASSWORD)) {
+            refresh();
+            cards.show(root, "admin");
+        } else {
+            error("Access Denied! Incorrect Admin Password.");
+        }
+    }
+
+    private JComponent adminPanel() {
+        JTabbedPane tabs = new JTabbedPane();
+
+        // Buses tab
+        JTextField id = new JTextField(), from = new JTextField(),
+                to = new JTextField(), time = new JTextField(), seats = new JTextField();
+        JComboBox<String> type = new JComboBox<>(new String[]{"Student Bus", "Faculty Bus"});
+        JPanel form = form("Bus Type", type, "Bus ID (e.g. SB-101)", id, "From", from,
+                "To", to, "Departure Time", time, "Total Seats", seats);
+
+        JTable table = table(adminBusModel);
+        JButton add = button("Add Bus", () -> {
+            if (addBus(type.getSelectedIndex() == 0, text(id), text(from), text(to), text(time), text(seats))) {
+                clear(id, from, to, time, seats);
+            }
+        });
+        JButton delete = button("Delete Selected Bus", () -> deleteBus(table));
+
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(form, BorderLayout.CENTER);
+        north.add(row(add, delete), BorderLayout.SOUTH);
+        tabs.addTab("Buses", stack(north, table));
+
+        // Users tab
+        tabs.addTab("Registered Users", stack(summary, table(userModel)));
+
+        // Bookings tab
+        tabs.addTab("Active Bookings", new JScrollPane(table(bookingModel)));
+        return tabs;
+    }
+
+    private boolean addBus(boolean student, String id, String from, String to, String time, String seatText) {
+        if (id.isEmpty() || from.isEmpty() || to.isEmpty() || time.isEmpty()) {
+            error("Please fill in all fields.");
+            return false;
+        }
+        if (findBusById(id) != null) {
+            error("Bus with ID " + id + " already exists!");
+            return false;
+        }
+        int seats;
+        try {
+            seats = Integer.parseInt(seatText);
+        } catch (NumberFormatException e) {
+            error("Please enter a valid number of seats.");
+            return false;
+        }
+        if (seats <= 0) {
+            error("Total seats must be greater than 0!");
+            return false;
+        }
+        buses.add(student ? new StudentBus(id, from, to, time, seats)
+                          : new FacultyBus(id, from, to, time, seats));
+        refresh();
+        info("Success! Bus " + id + " has been added.");
+        return true;
+    }
+
+    private void deleteBus(JTable table) {
+        int r = table.getSelectedRow();
+        if (r < 0) {
+            error("Select a bus in the table first.");
+            return;
+        }
+        Transport bus = findBusById((String) table.getValueAt(r, 0));
+        if (!confirm("Delete Bus " + bus.getBusId() + "? Its bookings will also be removed.")) return;
+        bookings.removeIf(b -> b.getTransport() == bus);
+        buses.remove(bus);
+        refresh();
+    }
+    
+    
+    // ==================== USER PANEL ====================
+    private JComponent userPanel() {
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Register", registerTab());
+        tabs.addTab("All Buses", new JScrollPane(table(userBusModel)));
+        tabs.addTab("Book a Seat", bookTab());
+        tabs.addTab("My Tickets", ticketTab());
+        return tabs;
+    }
+
+    private JComponent registerTab() {
+        JComboBox<String> role = new JComboBox<>(new String[]{"Student", "Faculty"});
+        JTextField id = new JTextField(), name = new JTextField(),
+                dept = new JTextField(), extra = new JTextField();
+        JLabel extraLabel = new JLabel("Batch (e.g. 69th)");
+        role.addActionListener(e -> extraLabel.setText(
+                role.getSelectedIndex() == 0 ? "Batch (e.g. 69th)" : "Designation"));
+
+        JPanel form = form("Register As", role, "ID", id, "Full Name", name,
+                "Department", dept, extraLabel, extra);
+        JButton register = button("Register", () -> {
+            if (registerUser(role.getSelectedIndex() == 0, text(id), text(name), text(dept), text(extra))) {
+                clear(id, name, dept, extra);
+            }
+        });
+
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(form, BorderLayout.NORTH);
+        JPanel holder = new JPanel(new BorderLayout());
+        holder.add(row(register), BorderLayout.NORTH);
+        p.add(holder, BorderLayout.CENTER);
+        return p;
+    }
+
+    private boolean registerUser(boolean student, String id, String name, String dept, String extra) {
+        if (id.isEmpty() || name.isEmpty() || dept.isEmpty() || extra.isEmpty()) {
+            error("Please fill in all fields.");
+            return false;
+        }
+        if (findUserById(id) != null) {
+            error("User with ID " + id + " is already registered!");
+            return false;
+        }
+        users.add(student ? new Student(id, name, dept, extra) : new Faculty(id, name, dept, extra));
+        refresh();
+        info("Registered successfully! You can now book a seat.");
+        return true;
+    }
+    
+    private JComponent bookTab() {
+        JTextField id = new JTextField(), from = new JTextField(), to = new JTextField();
+        JPanel form = form("Your User ID", id, "From", from, "To", to);
+        JTable table = table(searchModel);
+
+        // Remembers who searched, so editing the fields later cannot mix users up
+        User[] searcher = new User[1];
+
+        JButton search = button("Search Buses", () -> {
+            searchModel.setRowCount(0);
+            searcher[0] = findUserById(text(id));
+            if (searcher[0] == null) {
+                error("User not found! Please register first.");
+                return;
+            }
+            fillSearch(searcher[0], text(from), text(to));
+            if (searchModel.getRowCount() == 0) {
+                info("Sorry! No bus for your role is scheduled on this route.");
+            }
+        });
+
+        JButton book = button("Book Selected Bus", () -> {
+            int r = table.getSelectedRow();
+            if (r < 0 || searcher[0] == null) {
+                error("Search and select a bus first.");
+                return;
+            }
+            Transport bus = findBusById((String) table.getValueAt(r, 0));
+            if (bus == null) {
+                error("That bus was deleted. Please search again.");
+                return;
+            }
+            bookSeat(searcher[0], bus);
+            fillSearch(searcher[0], bus.getStartPoint(), bus.getDestination());
+        });
+
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(form, BorderLayout.CENTER);
+        north.add(row(search, book), BorderLayout.SOUTH);
+        return stack(north, table);
+    }
+
+    private void fillSearch(User user, String from, String to) {
+        searchModel.setRowCount(0);
+        for (Transport bus : buses) {
+            boolean roleMatches = (user instanceof Student && bus instanceof StudentBus)
+                    || (user instanceof Faculty && bus instanceof FacultyBus);
+            if (roleMatches && bus.getStartPoint().equalsIgnoreCase(from)
+                    && bus.getDestination().equalsIgnoreCase(to)) {
+                searchModel.addRow(new Object[]{bus.getBusId(), bus.getDepartureTime(), seatText(bus)});
+            }
+        }
+    }
+
+    private void bookSeat(User user, Transport bus) {
+        try {
+            for (Booking b : bookings) {
+                if (b.isConfirmed() && b.getUser() == user && b.getTransport() == bus) {
+                    throw new DuplicateBookingException("You already have a confirmed seat on Bus " + bus.getBusId() + "!");
+                }
+            }
+            Booking booking = new Booking("BK-" + bookingCounter++, user, bus);
+            booking.confirmBooking();
+            bookings.add(booking);
+            refresh();
+            info("Booking Confirmed! Ticket ID: " + booking.getBookingId());
+        } catch (SeatNotAvailableException | UnauthorizedBusAccessException | DuplicateBookingException e) {
+            error(e.getMessage());
+        }
+    }
+
+    private JComponent ticketTab() {
+        JTextField id = new JTextField();
+        JTable table = table(ticketModel);
+        User[] owner = new User[1];
+
+        JButton view = button("View My Tickets", () -> {
+            owner[0] = findUserById(text(id));
+            fillTickets(owner[0]);
+            if (owner[0] == null) {
+                error("User ID not found! Please register first.");
+            } else if (ticketModel.getRowCount() == 0) {
+                info("You do not have any active seat bookings right now.");
+            }
+        });
+
+        JButton cancel = button("Cancel Selected Booking", () -> {
+            int r = table.getSelectedRow();
+            if (r < 0) {
+                error("View your tickets and select one first.");
+                return;
+            }
+            String ticket = (String) table.getValueAt(r, 0);
+            if (!confirm("Cancel ticket " + ticket + "?")) return;
+            for (Booking b : bookings) {
+                if (b.getBookingId().equals(ticket)) {
+                    b.cancelBooking();
+                    bookings.remove(b);
+                    break;
+                }
+            }
+            refresh();
+            fillTickets(owner[0]);
+        });
+
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(form("Your User ID", id), BorderLayout.CENTER);
+        north.add(row(view, cancel), BorderLayout.SOUTH);
+        return stack(north, table);
+    }
+
+    private void fillTickets(User user) {
+        ticketModel.setRowCount(0);
+        for (Booking b : bookings) {
+            if (b.isConfirmed() && b.getUser() == user) {
+                Transport t = b.getTransport();
+                ticketModel.addRow(new Object[]{b.getBookingId(), t.getBusId(), t.getRouteName(), t.getDepartureTime()});
+            }
+        }
+    }
+
+    // ==================== HELPER METHODS ====================
+    private void refresh() {
+        adminBusModel.setRowCount(0);
+        userBusModel.setRowCount(0);
+        userModel.setRowCount(0);
+        bookingModel.setRowCount(0);
+        searchModel.setRowCount(0);
+        ticketModel.setRowCount(0);
+
+        for (Transport t : buses) {
+            Object[] row = {t.getBusId(), t.getTransportType(), t.getStartPoint(),
+                    t.getDestination(), t.getDepartureTime(), seatText(t)};
+            adminBusModel.addRow(row);
+            userBusModel.addRow(row);
+        }
+
+        int students = 0;
+        for (User u : users) {
+            boolean isStudent = u instanceof Student;
+            if (isStudent) students++;
+            userModel.addRow(new Object[]{u.getUserId(), u.getName(), u.getDepartment(),
+                    isStudent ? "Student" : "Faculty",
+                    isStudent ? ((Student) u).getBatch() : ((Faculty) u).getDesignation()});
+        }
+        summary.setText("Total Users: " + users.size() + "    Students: " + students
+                + "    Faculty: " + (users.size() - students));
+
+        for (Booking b : bookings) {
+            if (b.isConfirmed()) {
+                Transport t = b.getTransport();
+                bookingModel.addRow(new Object[]{b.getBookingId(), b.getUser().getName(),
+                        b.getUser().getUserId(), t.getBusId(), t.getRouteName(), t.getDepartureTime()});
+            }
+        }
+    }
+
+    private static String seatText(Transport t) {
+        return t.getAvailableSeats() == 0 ? "FULL (0/" + t.getTotalSeats() + ")"
+                : t.getAvailableSeats() + "/" + t.getTotalSeats();
+    }
+
+    private static Transport findBusById(String busId) {
+        for (Transport bus : buses) {
+            if (bus.getBusId().equalsIgnoreCase(busId)) return bus;
+        }
+        return null;
+    }
+
+    private static User findUserById(String userId) {
+        for (User user : users) {
+            if (user.getUserId().equalsIgnoreCase(userId)) return user;
+        }
+        return null;
+    }
+
+    private static DefaultTableModel model(String... columns) {
+        return new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) { return false; }
+        };
+    }
+
+    private static JTable table(DefaultTableModel m) {
+        JTable t = new JTable(m);
+        t.setRowHeight(24);
+        t.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        return t;
+    }
+
+    private static JButton button(String text, Runnable action) {
+        JButton b = new JButton(text);
+        b.addActionListener(e -> action.run());
+        return b;
+    }
+
+    // Takes label/field pairs; a label can be a String or a JLabel
+    private static JPanel form(Object... pairs) {
+        JPanel p = new JPanel(new GridLayout(0, 2, 8, 6));
+        p.setBorder(BorderFactory.createEmptyBorder(10, 10, 4, 10));
+        for (int i = 0; i < pairs.length; i += 2) {
+            p.add(pairs[i] instanceof JLabel ? (JLabel) pairs[i] : new JLabel((String) pairs[i]));
+            p.add((JComponent) pairs[i + 1]);
+        }
+        return p;
+    }
+
+    private static JPanel row(JButton... buttons) {
+        JPanel p = new JPanel();
+        for (JButton b : buttons) p.add(b);
+        return p;
+    }
+
+    private static JPanel stack(JComponent top, JTable table) {
+        JPanel p = new JPanel(new BorderLayout(6, 6));
+        p.add(top, BorderLayout.NORTH);
+        p.add(new JScrollPane(table), BorderLayout.CENTER);
+        return p;
+    }
+
+    private static String text(JTextField f) { return f.getText().trim(); }
+
+    private static void clear(JTextField... fields) {
+        for (JTextField f : fields) f.setText("");
+    }
+
+    private void info(String msg) {
+        JOptionPane.showMessageDialog(this, msg, "Information", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void error(String msg) {
+        JOptionPane.showMessageDialog(this, msg, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private boolean confirm(String msg) {
+        return JOptionPane.showConfirmDialog(this, msg, "Confirm", JOptionPane.YES_NO_OPTION)
+                == JOptionPane.YES_OPTION;
+    }
+}
+
